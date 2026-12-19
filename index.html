@@ -231,6 +231,7 @@ button, input, select { font-family: inherit; color: inherit; }
   font-size: 12px; font-weight: 500; padding: 4px 9px; border-radius: 999px;
   background: var(--fill); color: var(--text); line-height: 1.2;
 }
+.badge.jp { background: var(--amber-t); color: var(--amber); font-weight: 600; }
 .cand-combos { margin-top: 8px; font-size: 12px; color: var(--quiet); }
 
 .cand-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -699,6 +700,7 @@ body.sheet-open { overflow: hidden; }
   var CHIPS = [
     { id: 'all', label: '전체' },
     { id: 'primary', label: '최우선' },
+    { id: 'j_pullback_20', label: '🎯 20선 눌림' },
     { id: 'vcp', label: 'VCP' },
     { id: 'pre_bo', label: 'Pre-BO' },
     { id: 'breakout', label: 'Breakout' },
@@ -719,7 +721,7 @@ body.sheet-open { overflow: hidden; }
   });
   var ORDER = ['power_dcr', 'pocket_pivot', 'hvc', 'ep', 'breakout', 'htf', 'pre_bo',
                'vcp', 'launchpad', 'momentum_leaders', 'pullback', 'u_and_r', 'parabolic'];
-  var JOB_LABEL = { close: '마감 확정', preopen: '개장 전', premarket: '개장 전' };
+  var JOB_LABEL = { close: '마감 확정', live: '장중 실시간', preopen: '개장 전', premarket: '개장 전' };
 
   function sessGet(k, d) {
     try { var v = sessionStorage.getItem('cs_' + k); return v == null ? d : v; }
@@ -809,15 +811,21 @@ body.sheet-open { overflow: hidden; }
   }
 
   function badgesHtml(c) {
-    var keys = (c.screeners || []).slice().sort(function (a, b) {
+    var out = [];
+    if (c.j_pullback_20 === true) {
+      out.push('<span class="badge jp">🎯 20선 눌림</span>');
+      if (isNum(c.lod_risk_pct)) out.push('<span class="badge jp">LOD 손절 ' + c.lod_risk_pct.toFixed(1) + '%</span>');
+      if (isNum(c.ema21_dist)) out.push('<span class="badge jp">21EMA ' + fmtRel(c.ema21_dist) + '</span>');
+    }
+    var keys = (c.screeners || []).filter(function (k) { return k !== 'j_pullback_20'; }).sort(function (a, b) {
       var ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
       if (ia < 0) ia = 99;
       if (ib < 0) ib = 99;
       return ia - ib;
     });
-    return keys.map(function (k) {
+    return out.concat(keys.map(function (k) {
       return '<span class="badge">' + esc(BADGE_LABEL[k] || k) + '</span>';
-    }).join('');
+    })).join('');
   }
 
   function tvTicker(c, market) {
@@ -866,7 +874,7 @@ body.sheet-open { overflow: hidden; }
       '</div>' +
       '<div class="cand-levels">' + esc(levelsText(c, market)) + '</div>' +
       mini +
-      ((c.screeners && c.screeners.length)
+      ((c.j_pullback_20 === true || (c.screeners && c.screeners.length))
         ? '<div class="cand-badges">' + badgesHtml(c) + '</div>' : '') +
       combos +
       '<div class="cand-actions">' +
@@ -879,6 +887,7 @@ body.sheet-open { overflow: hidden; }
   function matchesChip(c, chip) {
     if (chip === 'all') return true;
     if (chip === 'primary') return !!c.is_primary;
+    if (chip === 'j_pullback_20') return c.j_pullback_20 === true;
     return Array.isArray(c.screeners) && c.screeners.indexOf(chip) >= 0;
   }
   function matchesQuery(c, q) {
@@ -888,9 +897,11 @@ body.sheet-open { overflow: hidden; }
   }
   function sortList(list) {
     var mode = state.sort;
+    var jp = state.chip === 'j_pullback_20';
     return list.slice().sort(function (a, b) {
       if (mode === 'rs') return (num(b.rs, -1) - num(a.rs, -1)) || (num(b.score, 0) - num(a.score, 0));
       if (mode === 'chg') return (num(b.change1, -999) - num(a.change1, -999)) || (num(b.score, 0) - num(a.score, 0));
+      if (jp) return (num(b.score, -1) - num(a.score, -1)) || (num(b.up_down_50d, -1) - num(a.up_down_50d, -1));
       return (num(b.score, 0) - num(a.score, 0)) || (num(b.rs, 0) - num(a.rs, 0));
     });
   }

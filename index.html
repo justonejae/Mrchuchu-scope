@@ -232,6 +232,7 @@ button, input, select { font-family: inherit; color: inherit; }
   background: var(--fill); color: var(--text); line-height: 1.2;
 }
 .badge.jp { background: var(--amber-t); color: var(--amber); font-weight: 600; }
+.badge.jr { background: var(--teal-t); color: var(--teal); font-weight: 600; }
 .cand-combos { margin-top: 8px; font-size: 12px; color: var(--quiet); }
 
 .cand-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -701,6 +702,7 @@ body.sheet-open { overflow: hidden; }
     { id: 'all', label: '전체' },
     { id: 'primary', label: '최우선' },
     { id: 'j_pullback_20', label: '🎯 20선 눌림' },
+    { id: 'j_reclaim_50', label: '🔄 50선 언더컷 복귀' },
     { id: 'vcp', label: 'VCP' },
     { id: 'pre_bo', label: 'Pre-BO' },
     { id: 'breakout', label: 'Breakout' },
@@ -812,12 +814,23 @@ body.sheet-open { overflow: hidden; }
 
   function badgesHtml(c) {
     var out = [];
+    var lodDone = false;
     if (c.j_pullback_20 === true) {
       out.push('<span class="badge jp">🎯 20선 눌림</span>');
-      if (isNum(c.lod_risk_pct)) out.push('<span class="badge jp">LOD 손절 ' + c.lod_risk_pct.toFixed(1) + '%</span>');
+      if (isNum(c.lod_risk_pct)) {
+        out.push('<span class="badge jp">LOD 손절 ' + c.lod_risk_pct.toFixed(1) + '%</span>');
+        lodDone = true;
+      }
       if (isNum(c.ema21_dist)) out.push('<span class="badge jp">21EMA ' + fmtRel(c.ema21_dist) + '</span>');
     }
-    var keys = (c.screeners || []).filter(function (k) { return k !== 'j_pullback_20'; }).sort(function (a, b) {
+    if (c.j_reclaim_50 === true) {
+      out.push('<span class="badge jr">🔄 50선 언더컷</span>');
+      if (isNum(c.gap_21_50_pct)) out.push('<span class="badge jr">21-50 간격 ' + fmtRel(c.gap_21_50_pct) + '</span>');
+      if (isNum(c.lod_risk_pct) && !lodDone) out.push('<span class="badge jr">LOD 손절 ' + c.lod_risk_pct.toFixed(1) + '%</span>');
+    }
+    var keys = (c.screeners || []).filter(function (k) {
+      return k !== 'j_pullback_20' && k !== 'j_reclaim_50';
+    }).sort(function (a, b) {
       var ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
       if (ia < 0) ia = 99;
       if (ib < 0) ib = 99;
@@ -874,7 +887,7 @@ body.sheet-open { overflow: hidden; }
       '</div>' +
       '<div class="cand-levels">' + esc(levelsText(c, market)) + '</div>' +
       mini +
-      ((c.j_pullback_20 === true || (c.screeners && c.screeners.length))
+      ((c.j_pullback_20 === true || c.j_reclaim_50 === true || (c.screeners && c.screeners.length))
         ? '<div class="cand-badges">' + badgesHtml(c) + '</div>' : '') +
       combos +
       '<div class="cand-actions">' +
@@ -888,6 +901,7 @@ body.sheet-open { overflow: hidden; }
     if (chip === 'all') return true;
     if (chip === 'primary') return !!c.is_primary;
     if (chip === 'j_pullback_20') return c.j_pullback_20 === true;
+    if (chip === 'j_reclaim_50') return c.j_reclaim_50 === true;
     return Array.isArray(c.screeners) && c.screeners.indexOf(chip) >= 0;
   }
   function matchesQuery(c, q) {
@@ -898,10 +912,15 @@ body.sheet-open { overflow: hidden; }
   function sortList(list) {
     var mode = state.sort;
     var jp = state.chip === 'j_pullback_20';
+    var jr = state.chip === 'j_reclaim_50';
     return list.slice().sort(function (a, b) {
       if (mode === 'rs') return (num(b.rs, -1) - num(a.rs, -1)) || (num(b.score, 0) - num(a.score, 0));
       if (mode === 'chg') return (num(b.change1, -999) - num(a.change1, -999)) || (num(b.score, 0) - num(a.score, 0));
       if (jp) return (num(b.score, -1) - num(a.score, -1)) || (num(b.up_down_50d, -1) - num(a.up_down_50d, -1));
+      if (jr) {
+        return ((b.undercut_50 === true ? 1 : 0) - (a.undercut_50 === true ? 1 : 0)) ||
+          (num(b.score, -1) - num(a.score, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
+      }
       return (num(b.score, 0) - num(a.score, 0)) || (num(b.rs, 0) - num(a.rs, 0));
     });
   }

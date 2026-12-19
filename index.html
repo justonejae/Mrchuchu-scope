@@ -1333,7 +1333,7 @@ body.sheet-open { overflow: hidden; }
   }
 
   function updatePeriod() {
-    var btns = document.querySelectorAll('.period-seg button');
+    var btns = document.querySelectorAll('#chartSheet .period-seg button');
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-pressed',
         Number(btns[i].getAttribute('data-days')) === chart.days ? 'true' : 'false');
@@ -2464,7 +2464,7 @@ body.sheet-open { overflow: hidden; }
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && chart.open) closeSheet();
     });
-    document.querySelector('.period-seg').addEventListener('click', function (e) {
+    document.querySelector('#chartSheet .period-seg').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-days]');
       if (!b) return;
       var d = Number(b.getAttribute('data-days')) === 60 ? 60 : 120;

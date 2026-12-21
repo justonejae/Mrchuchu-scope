@@ -785,12 +785,15 @@ body.sheet-open { overflow: hidden; }
     { id: 'hvc', label: 'HVC' },
     { id: 'ep', label: 'EP' },
     { id: 'parabolic_long', label: '⚡ 파라볼릭 롱' },
-    { id: 'parabolic_short', label: '🔻 파라볼릭 숏' },
+    { id: 'parabolic_short', label: '🔻 파라볼릭 숏',
+      tip: '과열 후 당일 고점반전 음봉 또는 전일 과열 도지/행잉맨 → 오늘 확인 음봉 (US RVOL20 2.0↑)' },
     { id: 'momentum_leaders', label: 'Momentum' }
   ];
   var BADGE_LABEL = {};
+  var BADGE_TIP = {};
   CHIPS.forEach(function (c) {
     if (c.id !== 'all' && c.id !== 'primary' && c.id !== 'watch_top10') BADGE_LABEL[c.id] = c.label;
+    if (c.tip) BADGE_TIP[c.id] = c.tip;
   });
   var ORDER = ['power_dcr', 'pocket_pivot', 'hvc', 'ep', 'breakout', 'htf', 'pre_bo',
                'vcp', 'launchpad', 'momentum_leaders', 'pullback', 'u_and_r',
@@ -945,7 +948,8 @@ body.sheet-open { overflow: hidden; }
       return ia - ib;
     });
     return out.concat(keys.map(function (k) {
-      return '<span class="badge">' + esc(BADGE_LABEL[k] || k) + '</span>';
+      return '<span class="badge"' + (BADGE_TIP[k] ? ' title="' + esc(BADGE_TIP[k]) + '"' : '') +
+        '>' + esc(BADGE_LABEL[k] || k) + '</span>';
     })).join('');
   }
 
@@ -1096,8 +1100,9 @@ body.sheet-open { overflow: hidden; }
 
   function buildChips() {
     $('chips').innerHTML = CHIPS.map(function (c) {
-      return '<button type="button" class="chip" data-chip="' + c.id +
-             '" aria-pressed="false">' + esc(c.label) + '</button>';
+      return '<button type="button" class="chip" data-chip="' + c.id + '"' +
+             (c.tip ? ' title="' + esc(c.tip) + '"' : '') +
+             ' aria-pressed="false">' + esc(c.label) + '</button>';
     }).join('');
   }
   function updateChips() {
@@ -1283,7 +1288,8 @@ body.sheet-open { overflow: hidden; }
     if (c.special === true) badges.push('<span class="badge nxt-special">⚡ 셋업 외 특이</span>');
     if (c.is_candidate && !nxtIsJ(c)) {
       (c.screeners || []).slice(0, 2).forEach(function (k) {
-        badges.push('<span class="badge">' + esc(BADGE_LABEL[k] || k) + '</span>');
+        badges.push('<span class="badge"' + (BADGE_TIP[k] ? ' title="' + esc(BADGE_TIP[k]) + '"' : '') +
+          '>' + esc(BADGE_LABEL[k] || k) + '</span>');
       });
     }
     var scoreHtml;

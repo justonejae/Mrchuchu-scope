@@ -327,6 +327,7 @@ body.sheet-open { overflow: hidden; }
 .levels-row .stop b { color: var(--red); }
 .chart-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .chart-tools .mini-toggle { background: var(--fill); min-height: 40px; }
+.chart-tools .mini-toggle[aria-pressed="true"] { background: var(--key); color: var(--on-key); }
 .chart-tools .period-seg button { min-height: 40px; padding: 0 14px; }
 .sheet-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .period-seg { display: inline-grid; grid-auto-flow: column; gap: 4px; background: var(--fill); border-radius: 999px; padding: 4px; }

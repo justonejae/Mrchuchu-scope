@@ -773,6 +773,10 @@ body.sheet-open { overflow: hidden; }
     { id: 'j_reclaim_50', label: '🔄 50선 언더컷 복귀' },
     { id: 'j_4b_watch', label: '💥 4B- 대기' },
     { id: 'j_4b_breakout', label: '💥 4B- 돌파' },
+    { id: 'launchpad_watch', label: '🚀 런치패드 대기',
+      tip: '이평 밀집(10/21/50/65선 5% 내) + 200선 위·상승 + 5일 박스 상단 −3~0% 대기. US는 돌파 확인 전 관찰 후보, KR은 종가 진입 검증(+0.53% LOD / +1.09% SW5). 손절 SW5(최근 5봉 최저가) · 청산 EMA10 첫 종가 이탈' },
+    { id: 'launchpad_trigger', label: '🔥 런치패드 발사',
+      tip: '최근 10일 내 이평 응축일(US)/상단 대기일(KR) + 오늘 10일 박스 고점 돌파 · 양봉 · DCR≥60 · RVOL20≥1.2 · ADR20≥2 · 52주고점 −15%내. 손절 SW5(최근 5봉 최저가) · 청산 EMA10 첫 종가 이탈' },
     { id: 'vcp', label: 'VCP' },
     { id: 'pre_bo', label: 'Pre-BO' },
     { id: 'breakout', label: 'Breakout' },
@@ -781,7 +785,6 @@ body.sheet-open { overflow: hidden; }
     { id: 'pullback', label: 'Pullback' },
     { id: 'htf', label: 'HTF' },
     { id: 'u_and_r', label: 'U&R' },
-    { id: 'launchpad', label: 'Launchpad' },
     { id: 'hvc', label: 'HVC' },
     { id: 'ep', label: 'EP' },
     { id: 'parabolic_long', label: '⚡ 파라볼릭 롱' },
@@ -796,7 +799,7 @@ body.sheet-open { overflow: hidden; }
     if (c.tip) BADGE_TIP[c.id] = c.tip;
   });
   var ORDER = ['power_dcr', 'pocket_pivot', 'hvc', 'ep', 'breakout', 'htf', 'pre_bo',
-               'vcp', 'launchpad', 'momentum_leaders', 'pullback', 'u_and_r',
+               'vcp', 'launchpad_watch', 'launchpad_trigger', 'momentum_leaders', 'pullback', 'u_and_r',
                'parabolic_long', 'parabolic_short'];
   var JOB_LABEL = { close: '마감 확정', live: '장중 실시간', preopen: '개장 전', premarket: '개장 전' };
 
@@ -900,9 +903,10 @@ body.sheet-open { overflow: hidden; }
       parts.push('베이스 피벗 없음');
     }
     if (isNum(c.stop_pct)) {
-      var s = '손절 ';
+      var s = (c.stop_basis === 'SW5' ? 'SW5 손절 ' : '손절 ');
       if (isNum(c.stop)) s += fmtPrice(market, c.stop) + ' ';
       s += '(-' + c.stop_pct.toFixed(1) + '%)';
+      if (c.stop_warn === true) s += ' ⚠ 손절 과다 · 패스 권장';
       parts.push(s);
     }
     return parts.join(' · ');
@@ -939,8 +943,23 @@ body.sheet-open { overflow: hidden; }
         if (isNum(c.dcr)) out.push('<span class="badge j4b">DCR ' + Math.round(c.dcr) + '%</span>');
       }
     }
+    if (c.launchpad_watch === true) {
+      out.push('<span class="badge jp" title="런치패드 대기형 박스 — 이평 밀집·200선 위·5일 박스 상단 −3~0% 대기. US는 돌파 확인 전 관찰용 · 손절 SW5 · 청산 EMA10 첫 종가 이탈">🚀 런치패드 대기</span>');
+      if (isNum(c.launchpad_spread)) {
+        var tight = c.launchpad_spread <= 3.0 ? ' · 최고 밀집' : (c.launchpad_spread <= 4.0 ? ' · 고밀집' : '');
+        out.push('<span class="badge jp" title="이평 밀집도 spread4 = (10SMA·21EMA·50SMA·65EMA 최대−최소)/최소×100">수렴 ' + c.launchpad_spread.toFixed(1) + '%' + tight + '</span>');
+      }
+      if (isNum(c.hi5_dist)) out.push('<span class="badge jp">박스 상단 ' + fmtRel(c.hi5_dist) + '</span>');
+    }
+    if (c.launchpad_trigger === true) {
+      out.push('<span class="badge jp" title="런치패드 발사형 돌파 — 최근 10일 내 응축일 + 오늘 10일 박스 고점 돌파. 손절 SW5 · 청산 EMA10 첫 종가 이탈">🔥 런치패드 발사</span>');
+      if (isNum(c.launchpad_spread)) out.push('<span class="badge jp">수렴 ' + c.launchpad_spread.toFixed(1) + '%</span>');
+      if (isNum(c.hi10_dist)) out.push('<span class="badge jp">10일 고점 ' + fmtRel(c.hi10_dist) + '</span>');
+      if (isNum(c.rvol20)) out.push('<span class="badge jp">RVOL20 ' + c.rvol20.toFixed(1) + 'x</span>');
+    }
     var keys = (c.screeners || []).filter(function (k) {
-      return k !== 'j_pullback_20' && k !== 'j_reclaim_50' && k !== 'j_4b_reclaim';
+      return k !== 'j_pullback_20' && k !== 'j_reclaim_50' && k !== 'j_4b_reclaim' &&
+        k !== 'launchpad' && k !== 'launchpad_watch' && k !== 'launchpad_trigger';
     }).sort(function (a, b) {
       var ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
       if (ia < 0) ia = 99;
@@ -1000,6 +1019,7 @@ body.sheet-open { overflow: hidden; }
       '<div class="cand-levels">' + esc(levelsText(c, market)) + '</div>' +
       mini +
       ((c.j_pullback_20 === true || c.j_reclaim_50 === true || c.j_4b_reclaim === true ||
+        c.launchpad_watch === true || c.launchpad_trigger === true ||
         (c.screeners && c.screeners.length))
         ? '<div class="cand-badges">' + badgesHtml(c, market) + '</div>' : '') +
       combos +
@@ -1036,6 +1056,8 @@ body.sheet-open { overflow: hidden; }
     if (chip === 'j_reclaim_50') return c.j_reclaim_50 === true;
     if (chip === 'j_4b_watch') return c.j_4b_reclaim === true && c.j_4b_mode === 'watch';
     if (chip === 'j_4b_breakout') return c.j_4b_reclaim === true && c.j_4b_mode === 'breakout';
+    if (chip === 'launchpad_watch') return c.launchpad_watch === true || (Array.isArray(c.screeners) && c.screeners.indexOf('launchpad_watch') >= 0);
+    if (chip === 'launchpad_trigger') return c.launchpad_trigger === true || (Array.isArray(c.screeners) && c.screeners.indexOf('launchpad_trigger') >= 0);
     return Array.isArray(c.screeners) && c.screeners.indexOf(chip) >= 0;
   }
   function matchesQuery(c, q) {
@@ -1050,9 +1072,22 @@ body.sheet-open { overflow: hidden; }
     var jr = state.chip === 'j_reclaim_50';
     var j4w = state.chip === 'j_4b_watch';
     var j4b = state.chip === 'j_4b_breakout';
+    var lpw = state.chip === 'launchpad_watch';
+    var lpt = state.chip === 'launchpad_trigger';
     return list.slice().sort(function (a, b) {
       if (mode === 'rs') return (num(b.rs, -1) - num(a.rs, -1)) || (num(b.score, 0) - num(a.score, 0));
       if (mode === 'chg') return (num(b.change1, -999) - num(a.change1, -999)) || (num(b.score, 0) - num(a.score, 0));
+      if (lpw) {
+        // 대기형: 이평 밀집도(spread4) 낮은(더 좁은) 순 → 과다 손절 아닌 것 우선 → 점수
+        return ((a.stop_warn === true ? 1 : 0) - (b.stop_warn === true ? 1 : 0)) ||
+          (num(a.launchpad_spread, 99) - num(b.launchpad_spread, 99)) ||
+          (num(b.score, -1) - num(a.score, -1));
+      }
+      if (lpt) {
+        return ((a.stop_warn === true ? 1 : 0) - (b.stop_warn === true ? 1 : 0)) ||
+          (num(b.score, -1) - num(a.score, -1)) ||
+          (num(b.rvol20, -1) - num(a.rvol20, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
+      }
       if (wt) return (num(b.score, -1) - num(a.score, -1)) || (num(b.rs, -1) - num(a.rs, -1));
       if (jp) return (num(b.score, -1) - num(a.score, -1)) || (num(b.up_down_50d, -1) - num(a.up_down_50d, -1));
       if (jr) {
@@ -1771,8 +1806,14 @@ body.sheet-open { overflow: hidden; }
     }
     if (isNum(lv.entry)) html += '<span>진입 <b>' + fmtPrice(market, lv.entry) + '</b></span>';
     if (isNum(lv.stop)) {
-      html += '<span class="stop">손절 <b>' + fmtPrice(market, lv.stop) + '</b>' +
-        (isNum(lv.stop_pct) ? ' (-' + Number(lv.stop_pct).toFixed(1) + '%)' : '') + '</span>';
+      html += '<span class="stop">' + (lv.stop_basis === 'SW5' ? 'SW5 손절 ' : '손절 ') +
+        '<b>' + fmtPrice(market, lv.stop) + '</b>' +
+        (isNum(lv.stop_pct) ? ' (-' + Number(lv.stop_pct).toFixed(1) + '%)' : '') +
+        (lv.stop_warn === true ? ' ⚠ 손절 과다 · 패스 권장' : '') + '</span>';
+    }
+    if (lv.launchpad_mode) {
+      html += '<span>청산 <b>EMA10 첫 종가 이탈</b> · ' +
+        (lv.launchpad_mode === 'trigger' ? '🔥 런치패드 발사' : '🚀 런치패드 대기') + '</span>';
     }
     el.innerHTML = html;
   }
@@ -2012,7 +2053,7 @@ body.sheet-open { overflow: hidden; }
       ctx.fillText(label, lx, lyT + 0.5);
     }
     if (state.lines && primaryVal != null) levelLine(primaryVal, col.quiet, primaryLabel + ' ' + fmtNum(market, primaryVal));
-    if (state.lines && stopVal != null) levelLine(stopVal, col.red, '손절 ' + fmtNum(market, stopVal));
+    if (state.lines && stopVal != null) levelLine(stopVal, col.red, (lv.stop_basis === 'SW5' ? 'SW5 손절 ' : '손절 ') + fmtNum(market, stopVal));
     ctx.restore();
 
     // 날짜 라벨

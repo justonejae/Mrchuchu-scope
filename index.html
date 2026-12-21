@@ -233,6 +233,8 @@ button, input, select { font-family: inherit; color: inherit; }
 }
 .badge.jp { background: var(--amber-t); color: var(--amber); font-weight: 600; }
 .badge.jr { background: var(--teal-t); color: var(--teal); font-weight: 600; }
+.badge.j4b { background: var(--orange-t); color: var(--orange); font-weight: 600; }
+.badge.hot { background: var(--red-t); color: var(--red); font-weight: 600; }
 .cand-combos { margin-top: 8px; font-size: 12px; color: var(--quiet); }
 
 .cand-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -703,6 +705,8 @@ body.sheet-open { overflow: hidden; }
     { id: 'primary', label: '최우선' },
     { id: 'j_pullback_20', label: '🎯 20선 눌림' },
     { id: 'j_reclaim_50', label: '🔄 50선 언더컷 복귀' },
+    { id: 'j_4b_watch', label: '💥 4B- 대기' },
+    { id: 'j_4b_breakout', label: '💥 4B- 돌파' },
     { id: 'vcp', label: 'VCP' },
     { id: 'pre_bo', label: 'Pre-BO' },
     { id: 'breakout', label: 'Breakout' },
@@ -786,6 +790,12 @@ body.sheet-open { overflow: hidden; }
     if (v < -0.0001) return 'down';
     return 'flat';
   }
+  function fmtAmt4b(market, v) {
+    if (!isNum(v) || v <= 0) return '—';
+    if (market === 'KR') return Math.round(v / 1e8).toLocaleString('ko-KR') + '억';
+    if (v >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
+    return '$' + Math.round(v / 1e6) + 'M';
+  }
 
   function levelsText(c, market) {
     var parts = [];
@@ -812,7 +822,7 @@ body.sheet-open { overflow: hidden; }
     return parts.join(' · ');
   }
 
-  function badgesHtml(c) {
+  function badgesHtml(c, market) {
     var out = [];
     var lodDone = false;
     if (c.j_pullback_20 === true) {
@@ -828,8 +838,23 @@ body.sheet-open { overflow: hidden; }
       if (isNum(c.gap_21_50_pct)) out.push('<span class="badge jr">21-50 간격 ' + fmtRel(c.gap_21_50_pct) + '</span>');
       if (isNum(c.lod_risk_pct) && !lodDone) out.push('<span class="badge jr">LOD 손절 ' + c.lod_risk_pct.toFixed(1) + '%</span>');
     }
+    if (c.j_4b_reclaim === true) {
+      var isWatch = c.j_4b_mode === 'watch';
+      out.push('<span class="badge j4b">' + (isWatch ? '💥 4B- 대기' : '💥 4B- 돌파') + '</span>');
+      if (c.hot_sector === true) {
+        out.push('<span class="badge hot">🔥 자금유입' + (c.industry_canon ? ' · ' + esc(c.industry_canon) : '') + '</span>');
+      }
+      if (isNum(c.dist50)) out.push('<span class="badge j4b">50선 ' + fmtRel(c.dist50) + '</span>');
+      if (isWatch) {
+        if (isNum(c.atr_contract)) out.push('<span class="badge j4b">수축 ' + c.atr_contract.toFixed(2) + '</span>');
+        if (isNum(c.avg_amt20)) out.push('<span class="badge j4b">' + fmtAmt4b(market, c.avg_amt20) + '</span>');
+      } else {
+        if (isNum(c.rvol20)) out.push('<span class="badge j4b">RVOL ' + c.rvol20.toFixed(2) + '</span>');
+        if (isNum(c.dcr)) out.push('<span class="badge j4b">DCR ' + Math.round(c.dcr) + '%</span>');
+      }
+    }
     var keys = (c.screeners || []).filter(function (k) {
-      return k !== 'j_pullback_20' && k !== 'j_reclaim_50';
+      return k !== 'j_pullback_20' && k !== 'j_reclaim_50' && k !== 'j_4b_reclaim';
     }).sort(function (a, b) {
       var ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
       if (ia < 0) ia = 99;
@@ -887,8 +912,9 @@ body.sheet-open { overflow: hidden; }
       '</div>' +
       '<div class="cand-levels">' + esc(levelsText(c, market)) + '</div>' +
       mini +
-      ((c.j_pullback_20 === true || c.j_reclaim_50 === true || (c.screeners && c.screeners.length))
-        ? '<div class="cand-badges">' + badgesHtml(c) + '</div>' : '') +
+      ((c.j_pullback_20 === true || c.j_reclaim_50 === true || c.j_4b_reclaim === true ||
+        (c.screeners && c.screeners.length))
+        ? '<div class="cand-badges">' + badgesHtml(c, market) + '</div>' : '') +
       combos +
       '<div class="cand-actions">' +
         '<button type="button" class="chart-btn" data-open-chart="1">일봉 차트</button>' +
@@ -902,6 +928,8 @@ body.sheet-open { overflow: hidden; }
     if (chip === 'primary') return !!c.is_primary;
     if (chip === 'j_pullback_20') return c.j_pullback_20 === true;
     if (chip === 'j_reclaim_50') return c.j_reclaim_50 === true;
+    if (chip === 'j_4b_watch') return c.j_4b_reclaim === true && c.j_4b_mode === 'watch';
+    if (chip === 'j_4b_breakout') return c.j_4b_reclaim === true && c.j_4b_mode === 'breakout';
     return Array.isArray(c.screeners) && c.screeners.indexOf(chip) >= 0;
   }
   function matchesQuery(c, q) {
@@ -913,6 +941,8 @@ body.sheet-open { overflow: hidden; }
     var mode = state.sort;
     var jp = state.chip === 'j_pullback_20';
     var jr = state.chip === 'j_reclaim_50';
+    var j4w = state.chip === 'j_4b_watch';
+    var j4b = state.chip === 'j_4b_breakout';
     return list.slice().sort(function (a, b) {
       if (mode === 'rs') return (num(b.rs, -1) - num(a.rs, -1)) || (num(b.score, 0) - num(a.score, 0));
       if (mode === 'chg') return (num(b.change1, -999) - num(a.change1, -999)) || (num(b.score, 0) - num(a.score, 0));
@@ -920,6 +950,14 @@ body.sheet-open { overflow: hidden; }
       if (jr) {
         return ((b.undercut_50 === true ? 1 : 0) - (a.undercut_50 === true ? 1 : 0)) ||
           (num(b.score, -1) - num(a.score, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
+      }
+      if (j4w) {
+        return ((b.hot_sector === true ? 1 : 0) - (a.hot_sector === true ? 1 : 0)) ||
+          (num(b.avg_amt20, -1) - num(a.avg_amt20, -1)) || (num(b.dist50, -99) - num(a.dist50, -99));
+      }
+      if (j4b) {
+        return ((b.hot_sector === true ? 1 : 0) - (a.hot_sector === true ? 1 : 0)) ||
+          (num(b.rvol20, -1) - num(a.rvol20, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
       }
       return (num(b.score, 0) - num(a.score, 0)) || (num(b.rs, 0) - num(a.rs, 0));
     });

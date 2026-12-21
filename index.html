@@ -95,13 +95,13 @@ button, input, select { font-family: inherit; color: inherit; }
 /* 시장 전환 */
 .hero { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
 .seg {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   background: var(--card); border-radius: 999px; padding: 4px;
 }
 .seg button {
   appearance: none; -webkit-appearance: none; border: none; background: transparent;
-  min-height: 44px; border-radius: 999px; font-size: 14px; font-weight: 600;
-  color: var(--quiet); cursor: pointer;
+  min-height: 44px; padding: 0 4px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+  color: var(--quiet); cursor: pointer; white-space: nowrap;
   transition: transform 120ms ease-out, opacity 120ms ease-out;
 }
 .seg button:active { transform: scale(.97); }
@@ -339,7 +339,7 @@ body.sheet-open { overflow: hidden; }
 
 @media (min-width: 720px) {
   .hero { flex-direction: row; align-items: center; justify-content: space-between; }
-  .seg { width: 240px; }
+  .seg { width: 400px; }
   .chips { flex-wrap: wrap; overflow-x: visible; margin: 0; padding: 0; }
   .list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .count { margin-top: 12px; }
@@ -358,7 +358,20 @@ body.sheet-open { overflow: hidden; }
 }
 .tabs button:active { transform: scale(.97); }
 .tabs button[aria-selected="true"] { background: var(--key); color: var(--on-key); }
-#panelSetup[hidden], #panelFlow[hidden], #panelBreadth[hidden] { display: none; }
+#panelSetup[hidden], #panelFlow[hidden], #panelBreadth[hidden], #panelNxt[hidden], .tabs[hidden] { display: none; }
+
+/* 장전 NXT */
+.nxt-ind-head { margin-top: 10px; font-size: 13px; font-weight: 700; }
+.nxt-ind-list { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.nxt-ind-row { display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
+.nxt-ind-rank { flex: none; width: 16px; color: var(--quiet); font-weight: 700; font-size: 12px; }
+.nxt-ind-name { font-weight: 600; }
+.nxt-ind-val { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.nxt-ind-sub { color: var(--quiet); font-size: 12px; white-space: nowrap; }
+.badge.nxt-up { background: var(--red-t); color: var(--up); font-weight: 600; }
+.badge.nxt-down { background: var(--pilot-t); color: var(--down); font-weight: 600; }
+.badge.nxt-break { background: var(--green-t); color: var(--green); font-weight: 700; }
+.badge.nxt-special { background: var(--gold-t); color: var(--gold); font-weight: 600; }
 
 .t-up { color: var(--up) !important; }
 .t-down { color: var(--down) !important; }
@@ -523,6 +536,7 @@ body.sheet-open { overflow: hidden; }
     <div class="seg" role="tablist" aria-label="시장 선택">
       <button type="button" role="tab" data-market="KR" aria-selected="true">한국 KR</button>
       <button type="button" role="tab" data-market="US" aria-selected="false">미국 US</button>
+      <button type="button" role="tab" data-market="NXT" aria-selected="false">🌅 장전 NXT</button>
     </div>
   </header>
 
@@ -570,6 +584,37 @@ body.sheet-open { overflow: hidden; }
 
   <main id="list" class="list"></main>
   <p class="empty" id="empty" hidden></p>
+  </div>
+
+  <div id="panelNxt" hidden>
+    <section class="card stance" aria-label="장전 NXT 요약">
+      <div class="stance-top">
+        <span class="dot pilot" aria-hidden="true"></span>
+        <span class="stance-name" id="nxtTitle">🌅 장전 NXT</span>
+        <span class="stance-perm" id="nxtWhen"></span>
+      </div>
+      <div class="stance-meta" id="nxtMeta"></div>
+      <div class="stance-stats" id="nxtStats"></div>
+      <div id="nxtInd"></div>
+    </section>
+
+    <div class="controls">
+      <div class="chips" id="nxtChips" role="group" aria-label="장전 NXT 필터"></div>
+      <div class="search-row">
+        <div class="search">
+          <svg class="glyph search-icon" aria-hidden="true"><use href="#glyph-search"></use></svg>
+          <input id="nxtQ" type="text" inputmode="search" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" placeholder="종목명·코드 검색" aria-label="장전 NXT 종목명·코드 검색">
+          <button type="button" class="clear-btn" id="nxtClearBtn" aria-label="검색어 지우기" hidden>
+            <svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>
+          </button>
+        </div>
+      </div>
+      <div class="count" id="nxtCount" aria-live="polite"></div>
+    </div>
+
+    <main id="nxtList" class="list"></main>
+    <p class="empty" id="nxtEmpty" hidden></p>
   </div>
 
   <!-- 상단 탭: 셋업 | 테마·업종 | 모멘텀 폭 -->
@@ -738,7 +783,7 @@ body.sheet-open { overflow: hidden; }
   }
 
   var state = {
-    market: sessGet('market', 'KR') === 'US' ? 'US' : 'KR',
+    market: (function () { var m = sessGet('market', 'KR'); return (m === 'US' || m === 'NXT') ? m : 'KR'; })(),
     tab: (function () { var t = sessGet('tab', 'setup'); return (t === 'flow' || t === 'breadth') ? t : 'setup'; })(),
     chip: sessGet('chip', 'all'),
     sort: sessGet('sort', 'score'),
@@ -751,6 +796,20 @@ body.sheet-open { overflow: hidden; }
   };
   if (!CHIPS.some(function (c) { return c.id === state.chip; })) state.chip = 'all';
   if (['score', 'rs', 'chg'].indexOf(state.sort) < 0) state.sort = 'score';
+
+  var NXT_CHIPS = [
+    { id: 'all', label: '전체' },
+    { id: 'jcross', label: '🎯 제이 스코프 교차' },
+    { id: 'gapup', label: '🔥 갭상승 (+3%↑)' },
+    { id: 'gapdown', label: '❄️ 갭하락 (-2%↓)' },
+    { id: 'special', label: '⚡ 특이 동향 (셋업 외)' }
+  ];
+  state.nxtChip = sessGet('nchip', 'all');
+  state.nxtQ = '';
+  if (!NXT_CHIPS.some(function (c) { return c.id === state.nxtChip; })) state.nxtChip = 'all';
+  var NXT = null;
+  var NXT_ERR = false;
+  var nxtBusy = false;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -1094,13 +1153,215 @@ body.sheet-open { overflow: hidden; }
   }
 
   function selectMarket(m) {
-    if (m !== 'KR' && m !== 'US') return;
+    if (m !== 'KR' && m !== 'US' && m !== 'NXT') return;
     state.market = m;
     sessSet('market', m);
+    updateTabs();
+    if (m === 'NXT') {
+      $('tabs').hidden = true;
+      $('panelSetup').hidden = true;
+      $('panelFlow').hidden = true;
+      $('panelBreadth').hidden = true;
+      $('panelNxt').hidden = false;
+      updateNxtChips();
+      renderNxt();
+      refreshNxt(true);
+      return;
+    }
+    $('panelNxt').hidden = true;
+    $('tabs').hidden = false;
     render();
+    showPanel();
     if (state.tab === 'flow') { renderFlow(); loadFlow(m, true); }
     else if (state.tab === 'breadth') { renderBreadth(); loadBreadth(m, true); }
     refreshMarket(m);
+  }
+
+  // ---------------------------------------------------------------- 장전 NXT
+  function buildNxtChips() {
+    $('nxtChips').innerHTML = NXT_CHIPS.map(function (c) {
+      return '<button type="button" class="chip" data-nchip="' + c.id +
+             '" aria-pressed="false">' + esc(c.label) + '</button>';
+    }).join('');
+  }
+  function updateNxtChips() {
+    var btns = $('nxtChips').querySelectorAll('.chip');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('aria-pressed',
+        btns[i].getAttribute('data-nchip') === state.nxtChip ? 'true' : 'false');
+    }
+  }
+  function nxtIsJ(c) {
+    return !!(c && (c.j_pullback_20 === true || c.j_reclaim_50 === true || c.j_4b_reclaim === true));
+  }
+  function nxtMatches(c, chip) {
+    if (chip === 'all') return true;
+    if (chip === 'jcross') return nxtIsJ(c);
+    if (chip === 'gapup') return c.gap_up === true || (isNum(c.gap) && c.gap >= 3);
+    if (chip === 'gapdown') return c.gap_down === true || (isNum(c.gap) && c.gap <= -2);
+    if (chip === 'special') return c.special === true;
+    return true;
+  }
+  function nxtSort(list) {
+    var chip = state.nxtChip;
+    function jv(c) { return nxtIsJ(c) ? 1 : 0; }
+    return list.slice().sort(function (a, b) {
+      if (chip === 'gapup') return (num(b.gap, -999) - num(a.gap, -999)) || (num(b.value, 0) - num(a.value, 0));
+      if (chip === 'gapdown') return (num(a.gap, 0) - num(b.gap, 0)) || (num(b.value, 0) - num(a.value, 0));
+      if (chip === 'jcross') return (jv(b) - jv(a)) || (num(b.value, 0) - num(a.value, 0));
+      if (chip === 'special') return num(b.value, 0) - num(a.value, 0);
+      return (jv(b) - jv(a)) || ((b.pivot_breakout === true ? 1 : 0) - (a.pivot_breakout === true ? 1 : 0)) ||
+        (num(b.value, 0) - num(a.value, 0));
+    });
+  }
+  function nxtCardHtml(c) {
+    var sym = esc(c.symbol);
+    var badges = [];
+    badges.push('<span class="badge ' + ((isNum(c.gap) && c.gap >= 0) ? 'nxt-up' : 'nxt-down') +
+      '">NXT ' + fmtChg(c.gap) + '</span>');
+    badges.push('<span class="badge">거래대금 ' + fmtValue('KR', c.value) + '</span>');
+    if (c.j_pullback_20 === true) badges.push('<span class="badge jp">🎯 20선 눌림</span>');
+    if (c.j_reclaim_50 === true) {
+      badges.push('<span class="badge jr">🔄 50선 언더컷</span>');
+      if (c.ma50_breakout === true) badges.push('<span class="badge nxt-break">50선 돌파</span>');
+    }
+    if (c.j_4b_reclaim === true) {
+      badges.push('<span class="badge j4b">' +
+        (c.j_4b_mode === 'watch' ? '💥 4B- 대기' : '💥 4B- 돌파') + '</span>');
+    }
+    if (c.pivot_breakout === true) {
+      badges.push('<span class="badge nxt-break">피벗 돌파' +
+        (isNum(c.level_dist_pct) ? ' ' + fmtRel(c.level_dist_pct) : '') + '</span>');
+    }
+    if (c.ep === true) badges.push('<span class="badge jp">⚡ EP 체크</span>');
+    if (c.special === true) badges.push('<span class="badge nxt-special">⚡ 셋업 외 특이</span>');
+    if (c.is_candidate && !nxtIsJ(c)) {
+      (c.screeners || []).slice(0, 2).forEach(function (k) {
+        badges.push('<span class="badge">' + esc(BADGE_LABEL[k] || k) + '</span>');
+      });
+    }
+    var scoreHtml;
+    if (c.is_candidate) {
+      scoreHtml = '<div class="cand-score"><span class="grade">' + esc(c.grade || '—') + '</span>' +
+        '<span class="score">' + (isNum(c.score) ? Math.round(c.score) : '—') + '<i>점</i></span></div>';
+    } else {
+      scoreHtml = '<div class="cand-score"><span class="grade">' +
+        (c.special === true ? '특이' : 'NXT') + '</span></div>';
+    }
+    var levels = '';
+    if (c.is_candidate && isNum(c.level)) {
+      var rel = fmtRel(c.level_dist_pct);
+      levels = '<div class="cand-levels">' + esc(c.level_label || '피벗') + ' ' +
+        fmtPrice('KR', c.level) + (rel ? ' (' + rel + ')' : '') +
+        (isNum(c.stop_pct) ? ' · 손절 -' + Number(c.stop_pct).toFixed(1) + '%' : '') + '</div>';
+    } else if (c.industry) {
+      levels = '<div class="cand-levels">' + esc(c.industry) + '</div>';
+    }
+    var symTxt = sym + (c.industry && c.is_candidate ? ' · ' + esc(c.industry) : '');
+    return '<article class="cand nxt-card" data-symbol="' + sym + '">' +
+      '<div class="cand-top"><div class="cand-id">' +
+        (c.is_primary ? '<span class="pri">최우선</span>' : '') +
+        '<h2 class="cand-name">' + esc(c.name || c.symbol) + '</h2>' +
+        '<span class="cand-sym">' + symTxt + '</span>' +
+      '</div>' + scoreHtml + '</div>' +
+      '<div class="cand-quote">' +
+        '<span class="price">' + fmtPrice('KR', c.nxt) + '</span>' +
+        '<span class="chg ' + chgClass(c.gap) + '">' + fmtChg(c.gap) + '</span>' +
+        (isNum(c.prev_close) ? '<span class="rs">전일 <b>' + fmtPrice('KR', c.prev_close) + '</b></span>' : '') +
+      '</div>' +
+      levels +
+      '<div class="cand-badges">' + badges.join('') + '</div>' +
+      '<div class="cand-actions">' +
+        '<button type="button" class="chart-btn" data-open-chart="1">일봉 차트</button>' +
+        '<a class="tv-link" href="' + esc(tvLinkFor(c, 'KR')) + '" target="_blank" rel="noopener" aria-label="트레이딩뷰에서 ' +
+          esc(c.symbol) + ' 열기">' + esc(tvTicker(c, 'KR')) + '</a>' +
+      '</div>' +
+    '</article>';
+  }
+  function renderNxt() {
+    var listEl = $('nxtList'), emptyEl = $('nxtEmpty'), countEl = $('nxtCount');
+    if (!NXT) {
+      listEl.innerHTML = '';
+      countEl.textContent = '';
+      $('nxtTitle').textContent = '🌅 장전 NXT';
+      $('nxtWhen').textContent = '';
+      $('nxtMeta').innerHTML = '';
+      $('nxtStats').textContent = '';
+      $('nxtInd').innerHTML = '';
+      emptyEl.hidden = false;
+      emptyEl.textContent = NXT_ERR ? '장전 NXT 데이터를 불러오지 못했습니다.' : '불러오는 중…';
+      return;
+    }
+    var p = NXT, c = p.counts || {};
+    $('nxtTitle').textContent = '🌅 장전 NXT';
+    var when = [];
+    if (p.time_kst) when.push(p.time_kst + ' 기준');
+    if (p.session_label) when.push(p.session_label);
+    $('nxtWhen').textContent = when.join(' · ');
+    var meta = [];
+    if (p.as_of) meta.push('<span>기준일 <b>' + esc(p.as_of) + '</b></span>');
+    if (p.gap_ref_label) meta.push('<span>' + esc(p.gap_ref_label) + '</span>');
+    if (p.premarket_mode === false) meta.push('<span>프리마켓 외 시간 스냅샷</span>');
+    var gm = /T(\d{2}:\d{2})/.exec(p.generated_at || '');
+    if (gm) meta.push('<span>' + esc(gm[1]) + ' 갱신</span>');
+    $('nxtMeta').innerHTML = meta.join('');
+    $('nxtStats').textContent = '체결 ' + fmtInt(c.traded) + ' / ' + fmtInt(c.quotes) + '종목 · 총 거래대금 ' +
+      fmtValue('KR', c.total_value) + ' · 갭상승 ' + fmtInt(c.gap_up) + ' · 갭하락 ' + fmtInt(c.gap_down) +
+      ' · 제이 스코프 교차 ' + fmtInt(c.j_cross);
+    var inds = (p.industries || []).slice(0, 3);
+    var ih = '<div class="nxt-ind-head">💰 아침 자금 쏠림 업종 TOP 3</div>';
+    if (!inds.length) {
+      ih += '<div class="nxt-ind-sub">집계된 업종 데이터가 없습니다.</div>';
+    } else {
+      ih += '<div class="nxt-ind-list">' + inds.map(function (x, ix) {
+        return '<div class="nxt-ind-row">' +
+          '<span class="nxt-ind-rank">' + (ix + 1) + '</span>' +
+          '<span class="nxt-ind-name">' + esc(x.name) + '</span>' +
+          '<span class="nxt-ind-sub">' + fmtInt(x.count) + '종목' +
+            (isNum(x.share_pct) ? ' · ' + x.share_pct.toFixed(1) + '%' : '') + '</span>' +
+          '<span class="nxt-ind-val">' + fmtValue('KR', x.value) + '</span>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+    $('nxtInd').innerHTML = ih;
+    var all = Array.isArray(p.items) ? p.items : [];
+    var out = all.filter(function (x) {
+      return nxtMatches(x, state.nxtChip) && matchesQuery(x, state.nxtQ);
+    });
+    out = nxtSort(out);
+    countEl.textContent = (out.length === all.length)
+      ? '전체 ' + all.length + '종목'
+      : out.length + ' / ' + all.length + '종목';
+    if (!out.length) {
+      listEl.innerHTML = '';
+      emptyEl.hidden = false;
+      emptyEl.textContent = '조건에 맞는 종목이 없습니다.';
+      return;
+    }
+    emptyEl.hidden = true;
+    listEl.innerHTML = out.map(nxtCardHtml).join('');
+  }
+  function refreshNxt(force) {
+    if (nxtBusy) return;
+    if (!force && NXT) { renderNxt(); return; }
+    nxtBusy = true;
+    fetch('data/KR_nxt.json?ts=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (js) {
+        nxtBusy = false;
+        if (js && Array.isArray(js.items)) {
+          NXT_ERR = false;
+          NXT = js;
+          if (state.market === 'NXT') renderNxt();
+        } else if (state.market === 'NXT') {
+          renderNxt();
+        }
+      })
+      .catch(function () {
+        nxtBusy = false;
+        NXT_ERR = true;
+        if (state.market === 'NXT') renderNxt();
+      });
   }
 
   // ---------------------------------------------------------------- 차트 공통
@@ -1793,6 +2054,7 @@ body.sheet-open { overflow: hidden; }
   }
   function selectTab(t) {
     if (t !== 'setup' && t !== 'flow' && t !== 'breadth') return;
+    if (state.market === 'NXT') return;
     state.tab = t;
     sessSet('tab', t);
     updateTabButtons();
@@ -2402,6 +2664,7 @@ body.sheet-open { overflow: hidden; }
 
   function init() {
     buildChips();
+    buildNxtChips();
     $('q').value = state.q;
     $('clearBtn').hidden = !state.q;
     $('sort').value = state.sort;
@@ -2528,6 +2791,36 @@ body.sheet-open { overflow: hidden; }
       if (!card) return;
       openChartBySymbol(card.getAttribute('data-symbol'), card);
     });
+    $('nxtChips').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-nchip]');
+      if (!b) return;
+      state.nxtChip = b.getAttribute('data-nchip');
+      sessSet('nchip', state.nxtChip);
+      updateNxtChips();
+      renderNxt();
+    });
+    $('nxtQ').addEventListener('input', function () {
+      state.nxtQ = this.value;
+      $('nxtClearBtn').hidden = !state.nxtQ;
+      renderNxt();
+    });
+    $('nxtClearBtn').addEventListener('click', function () {
+      state.nxtQ = '';
+      $('nxtQ').value = '';
+      this.hidden = true;
+      $('nxtQ').focus();
+      renderNxt();
+    });
+    $('nxtList').addEventListener('click', function (e) {
+      if (e.target.closest('a')) return;
+      var card = e.target.closest('.cand');
+      if (!card || !NXT) return;
+      var sym = card.getAttribute('data-symbol');
+      var items = NXT.items || [];
+      for (var i = 0; i < items.length; i++) {
+        if (String(items[i].symbol) === String(sym)) { openChart(items[i], 'KR', card); return; }
+      }
+    });
     $('sheetClose').addEventListener('click', closeSheet);
     $('chartScrim').addEventListener('click', closeSheet);
     document.addEventListener('keydown', function (e) {
@@ -2576,6 +2869,7 @@ body.sheet-open { overflow: hidden; }
     });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') {
+        if (state.market === 'NXT') { refreshNxt(true); return; }
         refreshMarket(state.market);
         if (state.tab === 'flow') loadFlow(state.market, true);
         else if (state.tab === 'breadth') loadBreadth(state.market, true);
@@ -2583,6 +2877,18 @@ body.sheet-open { overflow: hidden; }
     });
 
     updateTabButtons();
+    if (state.market === 'NXT') {
+      $('tabs').hidden = true;
+      $('panelSetup').hidden = true;
+      $('panelFlow').hidden = true;
+      $('panelBreadth').hidden = true;
+      $('panelNxt').hidden = false;
+      updateNxtChips();
+      renderNxt();
+      refreshNxt(true);
+      return;
+    }
+    $('panelNxt').hidden = true;
     showPanel();
     render();
     if (state.tab === 'flow') { renderFlow(); loadFlow(state.market); }

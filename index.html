@@ -237,7 +237,15 @@ button, input, select { font-family: inherit; color: inherit; }
 .badge.hot { background: var(--red-t); color: var(--red); font-weight: 600; }
 .cand-combos { margin-top: 8px; font-size: 12px; color: var(--quiet); }
 
-.cand-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cand-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.cand-ind {
+  display: inline-block; min-width: 0; max-width: 100%;
+  height: 32px; line-height: 32px; padding: 0 11px; border-radius: 999px;
+  background: var(--fill); color: var(--quiet);
+  font-size: 12px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 0 1 auto; margin-left: auto; box-sizing: border-box;
+}
 .chart-btn, .chart-link {
   appearance: none; -webkit-appearance: none; border: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -317,6 +325,9 @@ body.sheet-open { overflow: hidden; }
 .levels-row { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font-size: 13px; color: var(--quiet); }
 .levels-row b { color: var(--text); font-weight: 600; }
 .levels-row .stop b { color: var(--red); }
+.chart-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.chart-tools .mini-toggle { background: var(--fill); min-height: 40px; }
+.chart-tools .period-seg button { min-height: 40px; padding: 0 14px; }
 .sheet-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .period-seg { display: inline-grid; grid-auto-flow: column; gap: 4px; background: var(--fill); border-radius: 999px; padding: 4px; }
 .period-seg button {
@@ -717,6 +728,13 @@ body.sheet-open { overflow: hidden; }
       </button>
     </header>
     <div class="sheet-quote" id="sheetQuote"></div>
+    <div class="chart-tools" role="group" aria-label="차트 표시 설정">
+      <button type="button" class="mini-toggle" id="linesToggle" aria-pressed="true">피벗·손절선</button>
+      <div class="period-seg" id="scaleSeg" role="group" aria-label="가격 축 스케일">
+        <button type="button" data-scale="log" aria-pressed="true">로그</button>
+        <button type="button" data-scale="linear" aria-pressed="false">선형</button>
+      </div>
+    </div>
     <div class="chart-wrap" id="chartWrap">
       <canvas id="chartCanvas" width="1" height="1" aria-label="일봉 캔들차트"></canvas>
       <div class="chart-tip" id="chartTip" hidden></div>
@@ -729,9 +747,10 @@ body.sheet-open { overflow: hidden; }
     </div>
     <div class="levels-row" id="sheetLevels"></div>
     <div class="sheet-actions">
-      <div class="period-seg" role="group" aria-label="차트 기간">
+      <div class="period-seg" id="daysSeg" role="group" aria-label="차트 기간">
         <button type="button" data-days="60" aria-pressed="false">60일</button>
         <button type="button" data-days="120" aria-pressed="true">120일</button>
+        <button type="button" data-days="180" aria-pressed="false">180일</button>
       </div>
       <a class="tv-link" id="sheetTv" href="https://www.tradingview.com/chart/">트레이딩뷰 열기</a>
     </div>
@@ -748,6 +767,7 @@ body.sheet-open { overflow: hidden; }
   var CHIPS = [
     { id: 'all', label: '전체' },
     { id: 'primary', label: '최우선' },
+    { id: 'watch_top10', label: '🎯 감시 TOP10' },
     { id: 'j_pullback_20', label: '🎯 20선 눌림' },
     { id: 'j_reclaim_50', label: '🔄 50선 언더컷 복귀' },
     { id: 'j_4b_watch', label: '💥 4B- 대기' },
@@ -763,15 +783,17 @@ body.sheet-open { overflow: hidden; }
     { id: 'launchpad', label: 'Launchpad' },
     { id: 'hvc', label: 'HVC' },
     { id: 'ep', label: 'EP' },
-    { id: 'parabolic', label: 'Parabolic' },
+    { id: 'parabolic_long', label: '⚡ 파라볼릭 롱' },
+    { id: 'parabolic_short', label: '🔻 파라볼릭 숏' },
     { id: 'momentum_leaders', label: 'Momentum' }
   ];
   var BADGE_LABEL = {};
   CHIPS.forEach(function (c) {
-    if (c.id !== 'all' && c.id !== 'primary') BADGE_LABEL[c.id] = c.label;
+    if (c.id !== 'all' && c.id !== 'primary' && c.id !== 'watch_top10') BADGE_LABEL[c.id] = c.label;
   });
   var ORDER = ['power_dcr', 'pocket_pivot', 'hvc', 'ep', 'breakout', 'htf', 'pre_bo',
-               'vcp', 'launchpad', 'momentum_leaders', 'pullback', 'u_and_r', 'parabolic'];
+               'vcp', 'launchpad', 'momentum_leaders', 'pullback', 'u_and_r',
+               'parabolic_long', 'parabolic_short'];
   var JOB_LABEL = { close: '마감 확정', live: '장중 실시간', preopen: '개장 전', premarket: '개장 전' };
 
   function sessGet(k, d) {
@@ -789,6 +811,7 @@ body.sheet-open { overflow: hidden; }
     sort: sessGet('sort', 'score'),
     q: sessGet('q', ''),
     mini: sessGet('mini', '0') === '1',
+    lines: sessGet('lines', '1') !== '0',
     flowPeriod: (function () { var p = sessGet('fper', '1d'); return (p === '5d' || p === '1m' || p === '3m' || p === '6m') ? p : '1d'; })(),
     flowSort: (function () { var s = sessGet('fsort', 'chg'); return (s === 'value' || s === 'rs') ? s : 'chg'; })(),
     bvSort: (function () { var s = sessGet('bvsort', '6m'); return (s === '3m' || s === '5d') ? s : '6m'; })(),
@@ -978,13 +1001,32 @@ body.sheet-open { overflow: hidden; }
       '<div class="cand-actions">' +
         '<button type="button" class="chart-btn" data-open-chart="1">일봉 차트</button>' +
         '<a class="tv-link" href="' + esc(tvLinkFor(c, market)) + '" target="_blank" rel="noopener" aria-label="트레이딩뷰에서 ' + esc(c.symbol) + ' 열기">' + esc(ticker) + '</a>' +
+        (c.industry_canon ? '<span class="cand-ind" title="업종">🏷 ' + esc(c.industry_canon) + '</span>' : '') +
       '</div>' +
     '</article>';
+  }
+
+  function watchTop10Symbols() {
+    var p = DATA[state.market];
+    var map = {};
+    if (!p || !Array.isArray(p.candidates)) return map;
+    var ok = p.candidates.filter(function (c) {
+      return isNum(c.pivot_rel_pct) && Math.abs(c.pivot_rel_pct) <= 5 &&
+        num(c.score, -1) >= 60 &&
+        (c.grade === 'A+' || c.grade === 'A' || c.grade === 'B') &&
+        isNum(c.ema21_adr) && c.ema21_adr <= 3.0;
+    });
+    ok.sort(function (a, b) {
+      return (num(b.score, -1) - num(a.score, -1)) || (num(b.rs, -1) - num(a.rs, -1));
+    });
+    ok.slice(0, 10).forEach(function (c) { map[c.symbol] = true; });
+    return map;
   }
 
   function matchesChip(c, chip) {
     if (chip === 'all') return true;
     if (chip === 'primary') return !!c.is_primary;
+    if (chip === 'watch_top10') return !!(state._watchTop && state._watchTop[c.symbol]);
     if (chip === 'j_pullback_20') return c.j_pullback_20 === true;
     if (chip === 'j_reclaim_50') return c.j_reclaim_50 === true;
     if (chip === 'j_4b_watch') return c.j_4b_reclaim === true && c.j_4b_mode === 'watch';
@@ -998,6 +1040,7 @@ body.sheet-open { overflow: hidden; }
   }
   function sortList(list) {
     var mode = state.sort;
+    var wt = state.chip === 'watch_top10';
     var jp = state.chip === 'j_pullback_20';
     var jr = state.chip === 'j_reclaim_50';
     var j4w = state.chip === 'j_4b_watch';
@@ -1005,6 +1048,7 @@ body.sheet-open { overflow: hidden; }
     return list.slice().sort(function (a, b) {
       if (mode === 'rs') return (num(b.rs, -1) - num(a.rs, -1)) || (num(b.score, 0) - num(a.score, 0));
       if (mode === 'chg') return (num(b.change1, -999) - num(a.change1, -999)) || (num(b.score, 0) - num(a.score, 0));
+      if (wt) return (num(b.score, -1) - num(a.score, -1)) || (num(b.rs, -1) - num(a.rs, -1));
       if (jp) return (num(b.score, -1) - num(a.score, -1)) || (num(b.up_down_50d, -1) - num(a.up_down_50d, -1));
       if (jr) {
         return ((b.undercut_50 === true ? 1 : 0) - (a.undercut_50 === true ? 1 : 0)) ||
@@ -1088,6 +1132,7 @@ body.sheet-open { overflow: hidden; }
       return;
     }
     var all = p.candidates;
+    state._watchTop = watchTop10Symbols();
     var out = all.filter(function (c) {
       return matchesChip(c, state.chip) && matchesQuery(c, state.q);
     });
@@ -1556,11 +1601,20 @@ body.sheet-open { overflow: hidden; }
     if (near(stop)) { if (stop < lo) lo = stop; if (stop > hi) hi = stop; }
     var pad = (hi - lo) * 0.07 || 1;
     lo -= pad; hi += pad;
+    // 로그 스케일 기본 (음수·0 방어: 로그를 못 쓰면 선형으로 폴백)
+    var useLog = lo > 0 && hi > 0 && lo < hi;
+    var lLo = useLog ? Math.log(lo) : lo, lHi = useLog ? Math.log(hi) : hi;
     var plotW = W - L - R;
     var slot = plotW / n;
     var bw = Math.max(1.1, Math.min(4, slot * 0.62));
     function xAt(idx) { return L + slot * (idx + 0.5); }
-    function yAt(val) { return T + (hi - val) / (hi - lo) * (H - T - B); }
+    function yAt(val) {
+      if (useLog) {
+        var lv_ = Math.log(Math.max(val, 1e-12));
+        return T + (lHi - lv_) / (lHi - lLo) * (H - T - B);
+      }
+      return T + (hi - val) / (hi - lo) * (H - T - B);
+    }
     var up = cssVar('--up'), down = cssVar('--down');
     for (i = 0; i < n; i++) {
       var b = bars[i];
@@ -1584,15 +1638,15 @@ body.sheet-open { overflow: hidden; }
       else ctx.lineTo(xAt(i), yAt(v));
     }
     ctx.stroke();
-    // 피벗/참고 고점 · 손절 점선
+    // 피벗/참고 고점 · 손절 점선 (피벗·손절선 OFF 토글이면 숨김)
     ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-    if (near(primary)) {
+    if (state.lines && near(primary)) {
       var py = Math.round(yAt(primary)) + 0.5;
       ctx.strokeStyle = cssVar('--quiet'); ctx.globalAlpha = 0.7;
       ctx.beginPath(); ctx.moveTo(L, py); ctx.lineTo(W - R, py); ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    if (near(stop)) {
+    if (state.lines && near(stop)) {
       var sy = Math.round(yAt(stop)) + 0.5;
       ctx.strokeStyle = cssVar('--red'); ctx.globalAlpha = 0.75;
       ctx.beginPath(); ctx.moveTo(L, sy); ctx.lineTo(W - R, sy); ctx.stroke();
@@ -1604,7 +1658,8 @@ body.sheet-open { overflow: hidden; }
   // ---------------------------------------------------------------- 상세 차트 시트
   var chart = {
     open: false, market: null, cand: null, cardEl: null,
-    days: sessGet('cdays', '120') === '60' ? 60 : 120,
+    days: (function () { var d = Number(sessGet('cdays', '120')); return (d === 60 || d === 180) ? d : 120; })(),
+    log: sessGet('clog', '1') !== '0',
     data: null, cache: {}, reqId: 0, hover: -1, hoverY: null, dragging: false
   };
 
@@ -1636,6 +1691,7 @@ body.sheet-open { overflow: hidden; }
     tvA.setAttribute('rel', 'noopener');
     $('sheetSub').textContent = tvTicker(c, market);
     updatePeriod();
+    updateScaleButtons();
     $('chartTip').hidden = true;
     chart.open = true;
     $('chartScrim').classList.add('open');
@@ -1663,10 +1719,28 @@ body.sheet-open { overflow: hidden; }
   }
 
   function updatePeriod() {
-    var btns = document.querySelectorAll('#chartSheet .period-seg button');
+    var btns = document.querySelectorAll('#chartSheet .period-seg button[data-days]');
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-pressed',
         Number(btns[i].getAttribute('data-days')) === chart.days ? 'true' : 'false');
+    }
+  }
+
+  function updateScaleButtons() {
+    var btns = document.querySelectorAll('#scaleSeg button[data-scale]');
+    for (var i = 0; i < btns.length; i++) {
+      var isLog = btns[i].getAttribute('data-scale') === 'log';
+      btns[i].setAttribute('aria-pressed', (isLog === !!chart.log) ? 'true' : 'false');
+    }
+  }
+
+  function repaintMiniCharts() {
+    var nodes = document.querySelectorAll('.mini-chart');
+    for (var i = 0; i < nodes.length; i++) {
+      var mm = nodes[i].getAttribute('data-market');
+      var ss = nodes[i].getAttribute('data-symbol');
+      var ck = miniKey(mm, ss);
+      if (miniCache[ck]) drawMini(nodes[i], miniCache[ck]);
     }
   }
 
@@ -1824,16 +1898,25 @@ body.sheet-open { overflow: hidden; }
     function near(x) { return isNum(x) && x >= lo - rawSpan * 0.25 && x <= hi + rawSpan * 0.25; }
     var pad = rawSpan * 0.07;
     var loX = lo - pad, hiX = hi + pad;
-    if (near(primaryVal)) {
+    if (state.lines && near(primaryVal)) {
       loX = Math.min(loX, primaryVal - pad * 0.4);
       hiX = Math.max(hiX, primaryVal + pad * 0.4);
     }
-    if (near(stopVal)) {
+    if (state.lines && near(stopVal)) {
       loX = Math.min(loX, stopVal - pad * 0.4);
       hiX = Math.max(hiX, stopVal + pad * 0.4);
     }
     lo = loX; hi = hiX;
-    function yAt(val) { return priceTop + (hi - val) / (hi - lo) * (priceBot - priceTop); }
+    // 로그 스케일 기본 (음수·0 방어 — 로그를 못 쓰면 선형 폴백)
+    var useLog = chart.log !== false && lo > 0 && hi > 0 && lo < hi;
+    var lLo = useLog ? Math.log(lo) : lo, lHi = useLog ? Math.log(hi) : hi;
+    function yAt(val) {
+      if (useLog) {
+        var lv_ = Math.log(Math.max(val, 1e-12));
+        return priceTop + (lHi - lv_) / (lHi - lLo) * (priceBot - priceTop);
+      }
+      return priceTop + (hi - val) / (hi - lo) * (priceBot - priceTop);
+    }
 
     // 가격 그리드 + 축 라벨
     var step = niceStep((hi - lo) / 5);
@@ -1921,8 +2004,8 @@ body.sheet-open { overflow: hidden; }
       ctx.fillStyle = color;
       ctx.fillText(label, lx, lyT + 0.5);
     }
-    if (primaryVal != null) levelLine(primaryVal, col.quiet, primaryLabel + ' ' + fmtNum(market, primaryVal));
-    if (stopVal != null) levelLine(stopVal, col.red, '손절 ' + fmtNum(market, stopVal));
+    if (state.lines && primaryVal != null) levelLine(primaryVal, col.quiet, primaryLabel + ' ' + fmtNum(market, primaryVal));
+    if (state.lines && stopVal != null) levelLine(stopVal, col.red, '손절 ' + fmtNum(market, stopVal));
     ctx.restore();
 
     // 날짜 라벨
@@ -1955,7 +2038,9 @@ body.sheet-open { overflow: hidden; }
         var hy = Math.round(chart.hoverY) + 0.5;
         ctx.beginPath(); ctx.moveTo(L, hy); ctx.lineTo(W - R, hy); ctx.stroke();
         ctx.setLineDash([]); ctx.globalAlpha = 1;
-        var hv = hi - (chart.hoverY - priceTop) / (priceBot - priceTop) * (hi - lo);
+        var hv = useLog
+          ? Math.exp(lHi - (chart.hoverY - priceTop) / (priceBot - priceTop) * (lHi - lLo))
+          : hi - (chart.hoverY - priceTop) / (priceBot - priceTop) * (hi - lo);
         var htxt = fmtNum(market, hv);
         ctx.font = '600 10.5px Pretendard, system-ui, sans-serif';
         var htw = ctx.measureText(htxt).width;
@@ -2669,6 +2754,8 @@ body.sheet-open { overflow: hidden; }
     $('clearBtn').hidden = !state.q;
     $('sort').value = state.sort;
     $('miniToggle').setAttribute('aria-pressed', state.mini ? 'true' : 'false');
+    $('linesToggle').setAttribute('aria-pressed', state.lines ? 'true' : 'false');
+    updateScaleButtons();
 
     document.querySelector('.seg').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-market]');
@@ -2826,15 +2913,32 @@ body.sheet-open { overflow: hidden; }
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && chart.open) closeSheet();
     });
-    document.querySelector('#chartSheet .period-seg').addEventListener('click', function (e) {
+    document.getElementById('daysSeg').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-days]');
       if (!b) return;
-      var d = Number(b.getAttribute('data-days')) === 60 ? 60 : 120;
-      if (d === chart.days) return;
+      var d = Number(b.getAttribute('data-days'));
+      if ([60, 120, 180].indexOf(d) < 0 || d === chart.days) return;
       chart.days = d;
       sessSet('cdays', String(d));
       updatePeriod();
       loadDetail();
+    });
+    $('linesToggle').addEventListener('click', function () {
+      state.lines = !state.lines;
+      sessSet('lines', state.lines ? '1' : '0');
+      this.setAttribute('aria-pressed', state.lines ? 'true' : 'false');
+      repaintMiniCharts();
+      if (chart.open && chart.data) drawDetail();
+    });
+    $('scaleSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-scale]');
+      if (!b) return;
+      var s = b.getAttribute('data-scale');
+      if (s !== 'log' && s !== 'linear') return;
+      chart.log = (s === 'log');
+      sessSet('clog', chart.log ? '1' : '0');
+      updateScaleButtons();
+      if (chart.open && chart.data) drawDetail();
     });
     var cv = $('chartCanvas');
     cv.addEventListener('pointerdown', function (e) {
@@ -2859,13 +2963,7 @@ body.sheet-open { overflow: hidden; }
     window.addEventListener('resize', function () {
       if (chart.open && chart.data) drawDetail();
       if (state.tab === 'breadth') drawBreadthChart();
-      var nodes = document.querySelectorAll('#list .mini-chart');
-      for (var i = 0; i < nodes.length; i++) {
-        var mm = nodes[i].getAttribute('data-market');
-        var ss = nodes[i].getAttribute('data-symbol');
-        var ck = miniKey(mm, ss);
-        if (miniCache[ck]) drawMini(nodes[i], miniCache[ck]);
-      }
+      repaintMiniCharts();
     });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') {

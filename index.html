@@ -144,6 +144,23 @@ button, input, select { font-family: inherit; color: inherit; }
 }
 .chip:active { transform: scale(.97); }
 .chip[aria-pressed="true"] { background: var(--key); color: var(--on-key); font-weight: 600; }
+.subchips {
+  display: inline-grid; grid-auto-flow: column; gap: 3px;
+  background: var(--fill); border-radius: 999px; padding: 3px;
+  margin: 2px 0 10px; max-width: 100%; overflow-x: auto;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.subchips::-webkit-scrollbar { display: none; }
+.subchips[hidden] { display: none; }
+.subchip {
+  appearance: none; -webkit-appearance: none; border: none;
+  min-height: 34px; padding: 0 13px; border-radius: 999px;
+  background: transparent; color: var(--quiet);
+  font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.subchip:active { transform: scale(.97); }
+.subchip[aria-pressed="true"] { background: var(--key); color: var(--on-key); }
 
 .search-row { display: flex; gap: 8px; align-items: stretch; }
 .search { position: relative; flex: 1; min-width: 0; }
@@ -572,6 +589,7 @@ body.sheet-open { overflow: hidden; }
 
   <div class="controls">
     <div class="chips" id="chips" role="group" aria-label="셋업 필터"></div>
+    <div class="subchips" id="subChips" role="group" aria-label="4B-·런치패드 세부 필터" hidden></div>
     <div class="search-row">
       <div class="search">
         <svg class="glyph search-icon" aria-hidden="true"><use href="#glyph-search"></use></svg>
@@ -771,12 +789,10 @@ body.sheet-open { overflow: hidden; }
     { id: 'watch_top10', label: '🎯 감시 TOP10' },
     { id: 'j_pullback_20', label: '🎯 20선 눌림' },
     { id: 'j_reclaim_50', label: '🔄 50선 언더컷 복귀' },
-    { id: 'j_4b_watch', label: '💥 4B- 대기' },
-    { id: 'j_4b_breakout', label: '💥 4B- 돌파' },
-    { id: 'launchpad_watch', label: '🚀 런치패드 대기',
-      tip: '이평 밀집(10/21/50/65선 5% 내) + 200선 위·상승 + 5일 박스 상단 −3~0% 대기. US는 돌파 확인 전 관찰 후보, KR은 종가 진입 검증(+0.53% LOD / +1.09% SW5). 손절 SW5(최근 5봉 최저가) · 청산 EMA10 첫 종가 이탈' },
-    { id: 'launchpad_trigger', label: '🔥 런치패드 발사',
-      tip: '최근 10일 내 이평 응축일(US)/상단 대기일(KR) + 오늘 10일 박스 고점 돌파 · 양봉 · DCR≥60 · RVOL20≥1.2 · ADR20≥2 · 52주고점 −15%내. 손절 SW5(최근 5봉 최저가) · 청산 EMA10 첫 종가 이탈' },
+    { id: 'j_4b', label: '💥 4B-', unified: true,
+      tip: '와인스타인 4B-(200선 아래·50선 회복). 돌파(확인)와 대기로 나눠 보기' },
+    { id: 'launchpad', label: '🚀 런치패드', unified: true,
+      tip: '이평 밀집(10/21/50/65선 5% 내) + 200선 위·상승. 발사(10일 박스 고점 돌파)와 대기(5일 박스 상단 −3~0%)로 나눠 보기. 손절 SW5(최근 5봉 최저가) · 청산 EMA10 첫 종가 이탈' },
     { id: 'vcp', label: 'VCP' },
     { id: 'pre_bo', label: 'Pre-BO' },
     { id: 'breakout', label: 'Breakout' },
@@ -792,10 +808,28 @@ body.sheet-open { overflow: hidden; }
       tip: '과열 후 당일 고점반전 음봉 또는 전일 과열 도지/행잉맨 → 오늘 확인 음봉 (US RVOL20 2.0↑)' },
     { id: 'momentum_leaders', label: 'Momentum' }
   ];
+  var SUB_CHIPS = {
+    j_4b: [
+      { id: 'all', label: '전체' },
+      { id: 'breakout', label: '돌파' },
+      { id: 'watch', label: '대기' }
+    ],
+    launchpad: [
+      { id: 'all', label: '전체' },
+      { id: 'trigger', label: '발사' },
+      { id: 'watch', label: '대기' }
+    ]
+  };
+  var LEGACY_CHIP = {
+    j_4b_watch: { chip: 'j_4b', sub: 'watch' },
+    j_4b_breakout: { chip: 'j_4b', sub: 'breakout' },
+    launchpad_watch: { chip: 'launchpad', sub: 'watch' },
+    launchpad_trigger: { chip: 'launchpad', sub: 'trigger' }
+  };
   var BADGE_LABEL = {};
   var BADGE_TIP = {};
   CHIPS.forEach(function (c) {
-    if (c.id !== 'all' && c.id !== 'primary' && c.id !== 'watch_top10') BADGE_LABEL[c.id] = c.label;
+    if (c.id !== 'all' && c.id !== 'primary' && c.id !== 'watch_top10' && !c.unified) BADGE_LABEL[c.id] = c.label;
     if (c.tip) BADGE_TIP[c.id] = c.tip;
   });
   var ORDER = ['power_dcr', 'pocket_pivot', 'hvc', 'ep', 'breakout', 'htf', 'pre_bo',
@@ -815,6 +849,7 @@ body.sheet-open { overflow: hidden; }
     market: (function () { var m = sessGet('market', 'KR'); return (m === 'US' || m === 'NXT') ? m : 'KR'; })(),
     tab: (function () { var t = sessGet('tab', 'setup'); return (t === 'flow' || t === 'breadth') ? t : 'setup'; })(),
     chip: sessGet('chip', 'all'),
+    sub: sessGet('sub', 'all'),
     sort: sessGet('sort', 'score'),
     q: sessGet('q', ''),
     mini: sessGet('mini', '0') === '1',
@@ -824,7 +859,16 @@ body.sheet-open { overflow: hidden; }
     bvSort: (function () { var s = sessGet('bvsort', '6m'); return (s === '3m' || s === '5d') ? s : '6m'; })(),
     indDir: sessGet('idir', 'desc') === 'asc' ? 'asc' : 'desc'
   };
+  if (LEGACY_CHIP[state.chip]) {
+    state.sub = LEGACY_CHIP[state.chip].sub;
+    state.chip = LEGACY_CHIP[state.chip].chip;
+    sessSet('chip', state.chip);
+    sessSet('sub', state.sub);
+  }
   if (!CHIPS.some(function (c) { return c.id === state.chip; })) state.chip = 'all';
+  if (!SUB_CHIPS[state.chip] || !SUB_CHIPS[state.chip].some(function (s) { return s.id === state.sub; })) {
+    state.sub = 'all';
+  }
   if (['score', 'rs', 'chg'].indexOf(state.sort) < 0) state.sort = 'score';
 
   var NXT_CHIPS = [
@@ -1048,60 +1092,94 @@ body.sheet-open { overflow: hidden; }
     return map;
   }
 
+  function isLaunchpadWatch(c) {
+    return c.launchpad_watch === true || (Array.isArray(c.screeners) && c.screeners.indexOf('launchpad_watch') >= 0);
+  }
+  function isLaunchpadTrigger(c) {
+    return c.launchpad_trigger === true || (Array.isArray(c.screeners) && c.screeners.indexOf('launchpad_trigger') >= 0);
+  }
   function matchesChip(c, chip) {
     if (chip === 'all') return true;
     if (chip === 'primary') return !!c.is_primary;
     if (chip === 'watch_top10') return !!(state._watchTop && state._watchTop[c.symbol]);
     if (chip === 'j_pullback_20') return c.j_pullback_20 === true;
     if (chip === 'j_reclaim_50') return c.j_reclaim_50 === true;
+    if (chip === 'j_4b') return c.j_4b_reclaim === true;
     if (chip === 'j_4b_watch') return c.j_4b_reclaim === true && c.j_4b_mode === 'watch';
     if (chip === 'j_4b_breakout') return c.j_4b_reclaim === true && c.j_4b_mode === 'breakout';
-    if (chip === 'launchpad_watch') return c.launchpad_watch === true || (Array.isArray(c.screeners) && c.screeners.indexOf('launchpad_watch') >= 0);
-    if (chip === 'launchpad_trigger') return c.launchpad_trigger === true || (Array.isArray(c.screeners) && c.screeners.indexOf('launchpad_trigger') >= 0);
+    if (chip === 'launchpad') return isLaunchpadWatch(c) || isLaunchpadTrigger(c);
+    if (chip === 'launchpad_watch') return isLaunchpadWatch(c);
+    if (chip === 'launchpad_trigger') return isLaunchpadTrigger(c);
     return Array.isArray(c.screeners) && c.screeners.indexOf(chip) >= 0;
+  }
+  function matchesSub(c) {
+    if (state.chip === 'j_4b') {
+      if (state.sub === 'watch') return matchesChip(c, 'j_4b_watch');
+      if (state.sub === 'breakout') return matchesChip(c, 'j_4b_breakout');
+      return true;
+    }
+    if (state.chip === 'launchpad') {
+      if (state.sub === 'watch') return matchesChip(c, 'launchpad_watch');
+      if (state.sub === 'trigger') return matchesChip(c, 'launchpad_trigger');
+      return true;
+    }
+    return true;
   }
   function matchesQuery(c, q) {
     var s = String(q || '').trim().toLowerCase();
     if (!s) return true;
     return ((c.name || '') + ' ' + (c.symbol || '')).toLowerCase().indexOf(s) >= 0;
   }
+  function cmpJ4Watch(a, b) {
+    return ((b.hot_sector === true ? 1 : 0) - (a.hot_sector === true ? 1 : 0)) ||
+      (num(b.avg_amt20, -1) - num(a.avg_amt20, -1)) || (num(b.dist50, -99) - num(a.dist50, -99));
+  }
+  function cmpJ4Break(a, b) {
+    return ((b.hot_sector === true ? 1 : 0) - (a.hot_sector === true ? 1 : 0)) ||
+      (num(b.rvol20, -1) - num(a.rvol20, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
+  }
+  function cmpLpWatch(a, b) {
+    // 대기형: 이평 밀집도(spread4) 낮은(더 좁은) 순 → 과다 손절 아닌 것 우선 → 점수
+    return ((a.stop_warn === true ? 1 : 0) - (b.stop_warn === true ? 1 : 0)) ||
+      (num(a.launchpad_spread, 99) - num(b.launchpad_spread, 99)) ||
+      (num(b.score, -1) - num(a.score, -1));
+  }
+  function cmpLpTrigger(a, b) {
+    return ((a.stop_warn === true ? 1 : 0) - (b.stop_warn === true ? 1 : 0)) ||
+      (num(b.score, -1) - num(a.score, -1)) ||
+      (num(b.rvol20, -1) - num(a.rvol20, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
+  }
   function sortList(list) {
     var mode = state.sort;
-    var wt = state.chip === 'watch_top10';
-    var jp = state.chip === 'j_pullback_20';
-    var jr = state.chip === 'j_reclaim_50';
-    var j4w = state.chip === 'j_4b_watch';
-    var j4b = state.chip === 'j_4b_breakout';
-    var lpw = state.chip === 'launchpad_watch';
-    var lpt = state.chip === 'launchpad_trigger';
+    var chip = state.chip;
+    var sub = state.sub;
     return list.slice().sort(function (a, b) {
       if (mode === 'rs') return (num(b.rs, -1) - num(a.rs, -1)) || (num(b.score, 0) - num(a.score, 0));
       if (mode === 'chg') return (num(b.change1, -999) - num(a.change1, -999)) || (num(b.score, 0) - num(a.score, 0));
-      if (lpw) {
-        // 대기형: 이평 밀집도(spread4) 낮은(더 좁은) 순 → 과다 손절 아닌 것 우선 → 점수
-        return ((a.stop_warn === true ? 1 : 0) - (b.stop_warn === true ? 1 : 0)) ||
-          (num(a.launchpad_spread, 99) - num(b.launchpad_spread, 99)) ||
-          (num(b.score, -1) - num(a.score, -1));
+      if (chip === 'j_4b') {
+        if (sub === 'watch') return cmpJ4Watch(a, b);
+        if (sub === 'breakout') return cmpJ4Break(a, b);
+        var jg = (a.j_4b_mode === 'watch' ? 1 : 0) - (b.j_4b_mode === 'watch' ? 1 : 0);
+        if (jg) return jg;
+        return (a.j_4b_mode === 'watch') ? cmpJ4Watch(a, b) : cmpJ4Break(a, b);
       }
-      if (lpt) {
-        return ((a.stop_warn === true ? 1 : 0) - (b.stop_warn === true ? 1 : 0)) ||
-          (num(b.score, -1) - num(a.score, -1)) ||
-          (num(b.rvol20, -1) - num(a.rvol20, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
+      if (chip === 'launchpad') {
+        if (sub === 'watch') return cmpLpWatch(a, b);
+        if (sub === 'trigger') return cmpLpTrigger(a, b);
+        var lg = (isLaunchpadTrigger(a) ? 0 : 1) - (isLaunchpadTrigger(b) ? 0 : 1);
+        if (lg) return lg;
+        return isLaunchpadTrigger(a) ? cmpLpTrigger(a, b) : cmpLpWatch(a, b);
       }
-      if (wt) return (num(b.score, -1) - num(a.score, -1)) || (num(b.rs, -1) - num(a.rs, -1));
-      if (jp) return (num(b.score, -1) - num(a.score, -1)) || (num(b.up_down_50d, -1) - num(a.up_down_50d, -1));
-      if (jr) {
+      if (chip === 'watch_top10') return (num(b.score, -1) - num(a.score, -1)) || (num(b.rs, -1) - num(a.rs, -1));
+      if (chip === 'j_pullback_20') return (num(b.score, -1) - num(a.score, -1)) || (num(b.up_down_50d, -1) - num(a.up_down_50d, -1));
+      if (chip === 'j_reclaim_50') {
         return ((b.undercut_50 === true ? 1 : 0) - (a.undercut_50 === true ? 1 : 0)) ||
           (num(b.score, -1) - num(a.score, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
       }
-      if (j4w) {
-        return ((b.hot_sector === true ? 1 : 0) - (a.hot_sector === true ? 1 : 0)) ||
-          (num(b.avg_amt20, -1) - num(a.avg_amt20, -1)) || (num(b.dist50, -99) - num(a.dist50, -99));
-      }
-      if (j4b) {
-        return ((b.hot_sector === true ? 1 : 0) - (a.hot_sector === true ? 1 : 0)) ||
-          (num(b.rvol20, -1) - num(a.rvol20, -1)) || (num(b.dcr, -1) - num(a.dcr, -1));
-      }
+      if (chip === 'j_4b_watch') return cmpJ4Watch(a, b);
+      if (chip === 'j_4b_breakout') return cmpJ4Break(a, b);
+      if (chip === 'launchpad_watch') return cmpLpWatch(a, b);
+      if (chip === 'launchpad_trigger') return cmpLpTrigger(a, b);
       return (num(b.score, 0) - num(a.score, 0)) || (num(b.rs, 0) - num(a.rs, 0));
     });
   }
@@ -1140,12 +1218,54 @@ body.sheet-open { overflow: hidden; }
              ' aria-pressed="false">' + esc(c.label) + '</button>';
     }).join('');
   }
+  function subCounts(chip) {
+    var p = DATA[state.market];
+    var all = (p && Array.isArray(p.candidates)) ? p.candidates : null;
+    if (!all) return null;
+    if (chip === 'j_4b') {
+      return {
+        all: all.filter(function (c) { return matchesChip(c, 'j_4b'); }).length,
+        breakout: all.filter(function (c) { return matchesChip(c, 'j_4b_breakout'); }).length,
+        watch: all.filter(function (c) { return matchesChip(c, 'j_4b_watch'); }).length
+      };
+    }
+    if (chip === 'launchpad') {
+      return {
+        all: all.filter(function (c) { return matchesChip(c, 'launchpad'); }).length,
+        trigger: all.filter(function (c) { return matchesChip(c, 'launchpad_trigger'); }).length,
+        watch: all.filter(function (c) { return matchesChip(c, 'launchpad_watch'); }).length
+      };
+    }
+    return null;
+  }
+  function updateSubChips() {
+    var el = $('subChips');
+    if (!el) return;
+    var opts = SUB_CHIPS[state.chip];
+    if (!opts) { el.hidden = true; el.innerHTML = ''; return; }
+    var counts = subCounts(state.chip);
+    el.innerHTML = opts.map(function (o) {
+      var n = counts ? counts[o.id] : null;
+      var label = o.label + (isNum(n) ? ' (' + n + ')' : '');
+      return '<button type="button" class="subchip" data-sub="' + o.id + '" aria-pressed="' +
+        (state.sub === o.id ? 'true' : 'false') + '">' + esc(label) + '</button>';
+    }).join('');
+    el.hidden = false;
+  }
   function updateChips() {
     var btns = $('chips').querySelectorAll('.chip');
     for (var i = 0; i < btns.length; i++) {
-      btns[i].setAttribute('aria-pressed',
-        btns[i].getAttribute('data-chip') === state.chip ? 'true' : 'false');
+      var id = btns[i].getAttribute('data-chip');
+      btns[i].setAttribute('aria-pressed', id === state.chip ? 'true' : 'false');
+      for (var j = 0; j < CHIPS.length; j++) {
+        if (CHIPS[j].id === id && CHIPS[j].unified) {
+          var cnt = subCounts(id);
+          btns[i].textContent = CHIPS[j].label + (cnt ? ' (' + cnt.all + ')' : '');
+          break;
+        }
+      }
     }
+    updateSubChips();
   }
   function updateTabs() {
     var btns = document.querySelectorAll('.seg button');
@@ -1175,7 +1295,7 @@ body.sheet-open { overflow: hidden; }
     var all = p.candidates;
     state._watchTop = watchTop10Symbols();
     var out = all.filter(function (c) {
-      return matchesChip(c, state.chip) && matchesQuery(c, state.q);
+      return matchesChip(c, state.chip) && matchesSub(c) && matchesQuery(c, state.q);
     });
     out = sortList(out);
     countEl.textContent = (out.length === all.length)
@@ -1224,6 +1344,7 @@ body.sheet-open { overflow: hidden; }
             });
           }
           if (state.market === m && state.tab === 'setup') {
+            updateChips();
             renderStance(DATA[m]);
             renderList();
           }
@@ -2193,7 +2314,7 @@ body.sheet-open { overflow: hidden; }
     updateTabButtons();
     showPanel();
     if (t === 'setup') {
-      setupMiniCharts();
+      render();
     } else if (t === 'flow') {
       renderFlow();
       loadFlow(state.market, true);
@@ -2890,8 +3011,25 @@ body.sheet-open { overflow: hidden; }
     $('chips').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-chip]');
       if (!b) return;
-      state.chip = b.getAttribute('data-chip');
+      var nextChip = b.getAttribute('data-chip');
+      if (nextChip !== state.chip) {
+        state.sub = 'all';
+        sessSet('sub', state.sub);
+      }
+      state.chip = nextChip;
       sessSet('chip', state.chip);
+      updateChips();
+      renderList();
+    });
+    $('subChips').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-sub]');
+      if (!b) return;
+      var opts = SUB_CHIPS[state.chip];
+      var sub = b.getAttribute('data-sub');
+      if (!opts || !opts.some(function (o) { return o.id === sub; })) return;
+      if (state.sub === sub) return;
+      state.sub = sub;
+      sessSet('sub', state.sub);
       updateChips();
       renderList();
     });

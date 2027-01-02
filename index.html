@@ -126,6 +126,23 @@ button, input, select { font-family: inherit; color: inherit; }
 .stance-meta b { color: var(--text); font-weight: 600; }
 .stance-stats { margin-top: 4px; font-size: 13px; color: var(--text); }
 .stance-breadth { margin-top: 2px; font-size: 12px; color: var(--quiet); }
+/* 조기경보 4종 배지 (미국 전용 · 관찰 신호) */
+.stance-ew { margin-top: 10px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.stance-ew[hidden] { display: none; }
+.ew-note { grid-column: 1 / -1; margin: 0 2px; font-size: 11px; color: var(--faint); }
+.ew-note b { color: var(--quiet); font-weight: 700; }
+.ew-badge { background: var(--fill); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.ew-badge small { display: block; font-size: 11.5px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ew-val { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
+.ew-val b { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.ew-word { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
+.ew-badge.calm .ew-word { background: var(--green-t); color: var(--green); }
+.ew-badge.alert .ew-word { background: var(--red-t); color: var(--red); }
+.ew-badge.unknown .ew-word { background: var(--amber-t); color: var(--amber); }
+.ew-badge.missing { background: transparent; border: 1px dashed var(--faint); }
+.ew-badge.missing b { color: var(--faint); }
+.ew-badge.missing .ew-word { background: var(--fill); color: var(--faint); }
+.ew-badge > i { display: block; font-style: normal; font-size: 11px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 필터·검색·정렬 */
 .controls { margin-bottom: 12px; }
@@ -585,6 +602,7 @@ body.sheet-open { overflow: hidden; }
     <div class="stance-meta" id="stanceMeta"></div>
     <div class="stance-stats" id="stanceStats"></div>
     <div class="stance-breadth" id="stanceBreadth"></div>
+    <div class="stance-ew" id="stanceEw" hidden></div>
   </section>
 
   <div class="controls">
@@ -1193,6 +1211,7 @@ body.sheet-open { overflow: hidden; }
       $('stanceMeta').innerHTML = '';
       $('stanceStats').textContent = '';
       $('stanceBreadth').textContent = '';
+      renderEarlyWarnings(null);
       return;
     }
     var st = p.stance || {};
@@ -1209,6 +1228,27 @@ body.sheet-open { overflow: hidden; }
     if (s.failed) bits.push('수집실패 ' + fmtInt(s.failed));
     $('stanceStats').textContent = bits.join(' · ');
     $('stanceBreadth').textContent = st.breadth || '';
+    renderEarlyWarnings(p.early_warnings);
+  }
+
+  function renderEarlyWarnings(ew) {
+    var box = $('stanceEw');
+    if (!box) return;
+    var items = (ew && Array.isArray(ew.items)) ? ew.items : [];
+    if (!items.length) { box.hidden = true; box.innerHTML = ''; return; }
+    var html = '<div class="ew-note"><b>조기경보</b> · ' + esc(ew.note || '관찰 신호 · 신호등 색·비중 변경 없음') + '</div>';
+    items.forEach(function (it) {
+      var st = it.state || 'missing';
+      var tip = [it.threshold_text, it.source, it.data_date ? ('기준 ' + it.data_date) : '', it.detail]
+        .filter(Boolean).join(' · ');
+      html += '<div class="ew-badge ' + esc(st) + '" title="' + esc(tip) + '">' +
+        '<small>' + esc(it.label || it.key || '') + '</small>' +
+        '<div class="ew-val"><b>' + esc(it.value_text || '—') + '</b>' +
+        '<span class="ew-word">' + esc(it.state_text || '') + '</span></div>' +
+        '<i>' + esc(it.sub || '') + '</i></div>';
+    });
+    box.innerHTML = html;
+    box.hidden = false;
   }
 
   function buildChips() {
